@@ -1,6 +1,8 @@
 package com.klu.services.service;
 
 import com.klu.services.client.JobClient;
+import com.klu.services.client.CandidateClient;
+import com.klu.services.dto.CandidateDTO;
 import com.klu.services.dto.JobDTO;
 import com.klu.services.exception.BadRequestException;
 import com.klu.services.exception.DuplicateApplicationException;
@@ -10,19 +12,30 @@ import com.klu.services.model.Application;
 import com.klu.services.repo.ApplicationRepository;
 import feign.FeignException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.*;
 
 @Service
 public class ApplicationService {
+
+    private static final Logger logger = LoggerFactory.getLogger(ApplicationService.class);
 
     @Autowired
     private ApplicationRepository applicationRepository;
 
     @Autowired
     private JobClient jobClient;
+
+    @Autowired
+    private CandidateClient candidateClient;
+
+    @Autowired
+    private EmailService emailService;
 
     // Allowed status transitions mapping
     private static final Map<String, Set<String>> VALID_TRANSITIONS = new HashMap<>();
@@ -35,7 +48,7 @@ public class ApplicationService {
         VALID_TRANSITIONS.put("REJECTED", Collections.emptySet());
     }
 
-    public Application applyForJob(Application application) {
+    public Application applyForJob(Application application, String candidateUsername) {
         if (applicationRepository.existsByCandidateIdAndJobId(application.getCandidateId(), application.getJobId())) {
             throw new DuplicateApplicationException("Candidate " + application.getCandidateId() + " has already applied for Job " + application.getJobId());
         }
@@ -63,7 +76,22 @@ public class ApplicationService {
             application.setStatus(application.getStatus().trim().toUpperCase());
         }
 
-        return applicationRepository.save(application);
+        Application savedApplication = applicationRepository.save(application);
+        LocalDateTime applicationDate = LocalDateTime.now();
+        try {
+            CandidateDTO candidate = candidateClient.getCandidateProfile(candidateUsername);
+            if (candidate == null || !Objects.equals(candidate.getId(), savedApplication.getCandidateId())) {
+                logger.warn("Application {} was saved, but Auth Service returned no matching candidate profile; confirmation email was not sent",
+                        savedApplication.getApplicationId());
+            } else {
+                emailService.sendApplicationConfirmation(savedApplication, candidate, job, applicationDate);
+            }
+        } catch (FeignException exception) {
+            logger.error("Application {} was saved, but candidate profile lookup failed; confirmation email was not sent",
+                    savedApplication.getApplicationId(), exception);
+        }
+
+        return savedApplication;
     }
 
     public Optional<Application> getApplicationById(Long id) {

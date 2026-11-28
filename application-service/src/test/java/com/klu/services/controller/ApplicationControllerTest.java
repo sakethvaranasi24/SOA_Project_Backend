@@ -87,7 +87,7 @@ class ApplicationControllerTest {
     @DisplayName("POST /applications - Should return 201 Created with valid payload")
     void testApplyForJob_Valid() throws Exception {
         ApplicationRequestDTO request = new ApplicationRequestDTO(10L, 100L, "https://storage.talentsync.com/resumes/c100.pdf");
-        when(applicationService.applyForJob(any(Application.class))).thenReturn(sampleApp);
+        when(applicationService.applyForJob(any(Application.class), eq("candidate"))).thenReturn(sampleApp);
 
         mockMvc.perform(post("/applications")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -110,7 +110,7 @@ class ApplicationControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message", containsString("must match")));
 
-        verify(applicationService, never()).applyForJob(any(Application.class));
+        verify(applicationService, never()).applyForJob(any(Application.class), anyString());
     }
 
     @Test
@@ -131,7 +131,7 @@ class ApplicationControllerTest {
     @DisplayName("POST /applications - Should return 409 Conflict when duplicate application is submitted")
     void testApplyForJob_Duplicate() throws Exception {
         ApplicationRequestDTO request = new ApplicationRequestDTO(10L, 100L, "https://storage.talentsync.com/resumes/c100.pdf");
-        when(applicationService.applyForJob(any(Application.class)))
+        when(applicationService.applyForJob(any(Application.class), anyString()))
                 .thenThrow(new DuplicateApplicationException("Candidate 100 has already applied for Job 10"));
 
         mockMvc.perform(post("/applications")
@@ -146,7 +146,7 @@ class ApplicationControllerTest {
     @DisplayName("POST /applications - Should return 400 Bad Request when job is closed")
     void testApplyForJob_ClosedJob() throws Exception {
         ApplicationRequestDTO request = new ApplicationRequestDTO(10L, 100L, "https://storage.talentsync.com/resumes/c100.pdf");
-        when(applicationService.applyForJob(any(Application.class)))
+        when(applicationService.applyForJob(any(Application.class), anyString()))
                 .thenThrow(new BadRequestException("Cannot apply to closed job with ID: 10"));
 
         mockMvc.perform(post("/applications")

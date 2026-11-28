@@ -1,8 +1,19 @@
 $ErrorActionPreference = "Continue"
 
-$env:JAVA_HOME = "C:\Program Files\Java\jdk-21"
-$mvn = "C:\Users\saian\.m2\wrapper\dists\apache-maven-3.9.14\ed7edd442f634ac1c1ef5ba2b61b6d690b5221091f1a8e1123f5fadcc967520d\bin\mvn.cmd"
-$baseDir = "D:\SOA_Project\Backend"
+if (Test-Path "C:\Program Files\Java\jdk-24") {
+    $env:JAVA_HOME = "C:\Program Files\Java\jdk-24"
+} elseif (Test-Path "C:\Program Files\Java\jdk-21") {
+    $env:JAVA_HOME = "C:\Program Files\Java\jdk-21"
+}
+
+$mvnCandidate = "C:\Users\$($env:USERNAME)\.m2\wrapper\dists\apache-maven-3.9.14\ed7edd442f634ac1c1ef5ba2b61b6d690b5221091f1a8e1123f5fadcc967520d\bin\mvn.cmd"
+if (Test-Path $mvnCandidate) {
+    $mvn = $mvnCandidate
+} else {
+    $mvn = "mvn"
+}
+$baseDir = $PSScriptRoot
+if (-not $baseDir) { $baseDir = "D:\SOA_Project\Backend" }
 
 Write-Host "`n====================================================================" -ForegroundColor Cyan
 Write-Host "       TALENTSYNC: MASTER TEST SUITE EXECUTION & VERIFICATION" -ForegroundColor Cyan

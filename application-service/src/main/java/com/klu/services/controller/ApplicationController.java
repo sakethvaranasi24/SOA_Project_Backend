@@ -36,7 +36,7 @@ public class ApplicationController {
                 .status("APPLIED")
                 .build();
 
-        Application createdApp = applicationService.applyForJob(application);
+        Application createdApp = applicationService.applyForJob(application, jwt.getSubject());
         return new ResponseEntity<>(ApplicationResponseDTO.fromEntity(createdApp), HttpStatus.CREATED);
     }
 
