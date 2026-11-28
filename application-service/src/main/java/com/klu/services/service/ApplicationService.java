@@ -11,6 +11,7 @@ import com.klu.services.repo.ApplicationRepository;
 import feign.FeignException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 
@@ -20,7 +21,7 @@ public class ApplicationService {
     @Autowired
     private ApplicationRepository applicationRepository;
 
-    @Autowired(required = false)
+    @Autowired
     private JobClient jobClient;
 
     // Allowed status transitions mapping
@@ -39,23 +40,21 @@ public class ApplicationService {
             throw new DuplicateApplicationException("Candidate " + application.getCandidateId() + " has already applied for Job " + application.getJobId());
         }
 
-        if (jobClient != null) {
-            JobDTO job;
-            try {
-                job = jobClient.getJobById(application.getJobId());
-            } catch (FeignException.NotFound e) {
-                throw new ResourceNotFoundException("Referenced job not found with ID: " + application.getJobId());
-            } catch (Exception e) {
-                throw new ServiceUnavailableException("Job Service is currently unreachable. Please try again later.");
-            }
+        JobDTO job;
+        try {
+            job = jobClient.getJobById(application.getJobId());
+        } catch (FeignException.NotFound e) {
+            throw new ResourceNotFoundException("Referenced job not found with ID: " + application.getJobId());
+        } catch (FeignException e) {
+            throw new ServiceUnavailableException("Job Service is currently unreachable. Please try again later.");
+        }
 
-            if (job == null) {
-                throw new ResourceNotFoundException("Referenced job not found with ID: " + application.getJobId());
-            }
+        if (job == null) {
+            throw new ServiceUnavailableException("Job Service returned an empty response.");
+        }
 
-            if ("CLOSED".equalsIgnoreCase(job.getStatus())) {
-                throw new BadRequestException("Cannot apply to closed job with ID: " + application.getJobId());
-            }
+        if ("CLOSED".equalsIgnoreCase(job.getStatus())) {
+            throw new BadRequestException("Cannot apply to closed job with ID: " + application.getJobId());
         }
 
         if (application.getStatus() == null || application.getStatus().trim().isEmpty()) {
@@ -76,6 +75,11 @@ public class ApplicationService {
                 .orElseThrow(() -> new ResourceNotFoundException("Application not found with ID: " + id));
     }
 
+    @Transactional(readOnly = true)
+    public List<Application> getAllApplications() {
+        return applicationRepository.findAll();
+    }
+
     public List<Application> getApplicationsByCandidateId(Long candidateId) {
         return applicationRepository.findByCandidateId(candidateId);
     }
@@ -84,6 +88,7 @@ public class ApplicationService {
         return applicationRepository.findByJobId(jobId);
     }
 
+    @Transactional
     public Application updateApplicationStatus(Long id, String status) {
         if (status == null || status.trim().isEmpty()) {
             throw new BadRequestException("Status value is required");
@@ -104,5 +109,10 @@ public class ApplicationService {
 
         application.setStatus(targetStatus);
         return applicationRepository.save(application);
+    }
+
+    @Transactional
+    public void deleteApplication(Long id) {
+        applicationRepository.delete(getApplicationOrThrow(id));
     }
 }

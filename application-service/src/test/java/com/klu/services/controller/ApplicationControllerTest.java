@@ -17,10 +17,16 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.core.MethodParameter;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.support.WebDataBinderFactory;
+import org.springframework.web.context.request.NativeWebRequest;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.method.support.ModelAndViewContainer;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-import java.util.Arrays;
 import java.util.Collections;
 
 import static org.hamcrest.Matchers.*;
@@ -43,11 +49,34 @@ class ApplicationControllerTest {
     private ApplicationController applicationController;
 
     private Application sampleApp;
+    private Jwt testJwt;
 
     @BeforeEach
     void setUp() {
+        testJwt = Jwt.withTokenValue("test-token")
+                .header("alg", "HS256")
+                .subject("candidate")
+                .claim("role", "ROLE_CANDIDATE")
+                .claim("userId", 100L)
+                .build();
         mockMvc = MockMvcBuilders.standaloneSetup(applicationController)
                 .setControllerAdvice(new GlobalExceptionHandler())
+                .setCustomArgumentResolvers(new HandlerMethodArgumentResolver() {
+                    @Override
+                    public boolean supportsParameter(MethodParameter parameter) {
+                        return parameter.hasParameterAnnotation(AuthenticationPrincipal.class)
+                                && Jwt.class.isAssignableFrom(parameter.getParameterType());
+                    }
+
+                    @Override
+                    public Object resolveArgument(
+                            MethodParameter parameter,
+                            ModelAndViewContainer modelAndViewContainer,
+                            NativeWebRequest webRequest,
+                            WebDataBinderFactory binderFactory) {
+                        return testJwt;
+                    }
+                })
                 .build();
         objectMapper = new ObjectMapper();
 
@@ -68,6 +97,20 @@ class ApplicationControllerTest {
                 .andExpect(jsonPath("$.jobId", is(10)))
                 .andExpect(jsonPath("$.candidateId", is(100)))
                 .andExpect(jsonPath("$.status", is("APPLIED")));
+    }
+
+    @Test
+    @DisplayName("POST /applications - Candidate cannot apply using another user's ID")
+    void testApplyForJob_CandidateIdDoesNotMatchAuthenticatedUser() throws Exception {
+        ApplicationRequestDTO request = new ApplicationRequestDTO(10L, 101L, "https://storage.talentsync.com/resumes/c101.pdf");
+
+        mockMvc.perform(post("/applications")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message", containsString("must match")));
+
+        verify(applicationService, never()).applyForJob(any(Application.class));
     }
 
     @Test

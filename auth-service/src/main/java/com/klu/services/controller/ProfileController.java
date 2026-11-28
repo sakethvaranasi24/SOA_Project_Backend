@@ -1,8 +1,11 @@
 package com.klu.services.controller;
 
-import com.klu.services.model.User;
+import com.klu.services.exception.ResourceNotFoundException;
 import com.klu.services.repo.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -17,7 +20,8 @@ public class ProfileController {
     private UserRepository userRepository;
 
     @GetMapping("/{username}")
-    public ResponseEntity<?> getProfile(@PathVariable String username) {
+    public ResponseEntity<?> getProfile(@PathVariable String username, @AuthenticationPrincipal Jwt jwt) {
+        requireOwnProfile(username, jwt);
         return userRepository.findByUsername(username)
                 .map(user -> {
                     Map<String, Object> profile = new HashMap<>();
@@ -27,11 +31,15 @@ public class ProfileController {
                     profile.put("role", user.getRole());
                     return ResponseEntity.ok(profile);
                 })
-                .orElse(ResponseEntity.notFound().build());
+                .orElseThrow(() -> new ResourceNotFoundException("User profile not found"));
     }
 
     @PutMapping("/{username}")
-    public ResponseEntity<?> updateProfile(@PathVariable String username, @RequestBody Map<String, String> body) {
+    public ResponseEntity<?> updateProfile(
+            @PathVariable String username,
+            @RequestBody Map<String, String> body,
+            @AuthenticationPrincipal Jwt jwt) {
+        requireOwnProfile(username, jwt);
         return userRepository.findByUsername(username)
                 .map(user -> {
                     if (body.containsKey("email")) {
@@ -44,6 +52,25 @@ public class ProfileController {
                     response.put("email", user.getEmail());
                     return ResponseEntity.ok(response);
                 })
-                .orElse(ResponseEntity.notFound().build());
+                .orElseThrow(() -> new ResourceNotFoundException("User profile not found"));
+    }
+
+    @DeleteMapping("/{username}")
+    public ResponseEntity<Void> deleteProfile(
+            @PathVariable String username,
+            @AuthenticationPrincipal Jwt jwt) {
+        requireOwnProfile(username, jwt);
+        return userRepository.findByUsername(username)
+                .map(user -> {
+                    userRepository.delete(user);
+                    return ResponseEntity.noContent().<Void>build();
+                })
+                .orElseThrow(() -> new ResourceNotFoundException("User profile not found"));
+    }
+
+    private void requireOwnProfile(String username, Jwt jwt) {
+        if (jwt == null || !username.equals(jwt.getSubject())) {
+            throw new AccessDeniedException("You can only access your own profile");
+        }
     }
 }

@@ -12,6 +12,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+import java.util.stream.Collectors;
+
 @RestController
 @RequestMapping("/recruitments")
 public class RecruitmentController {
@@ -35,10 +38,31 @@ public class RecruitmentController {
         return new ResponseEntity<>(RecruitmentResponseDTO.fromEntity(created), HttpStatus.CREATED);
     }
 
+    @GetMapping
+    public ResponseEntity<List<RecruitmentResponseDTO>> getAllRecruitments() {
+        List<RecruitmentResponseDTO> recruitments = recruitmentService.getAllRecruitments().stream()
+                .map(RecruitmentResponseDTO::fromEntity)
+                .collect(Collectors.toList());
+        return ResponseEntity.ok(recruitments);
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<RecruitmentResponseDTO> getRecruitmentById(@PathVariable Long id) {
         Recruitment recruitment = recruitmentService.getRecruitmentOrThrow(id);
         return ResponseEntity.ok(RecruitmentResponseDTO.fromEntity(recruitment));
+    }
+
+    @GetMapping("/application/{applicationId}")
+    public ResponseEntity<RecruitmentResponseDTO> getRecruitmentByApplicationId(
+            @PathVariable Long applicationId) {
+        Recruitment recruitment = recruitmentService.getRecruitmentByApplicationIdOrThrow(applicationId);
+        return ResponseEntity.ok(RecruitmentResponseDTO.fromEntity(recruitment));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteRecruitment(@PathVariable Long id) {
+        recruitmentService.deleteRecruitment(id);
+        return ResponseEntity.noContent().build();
     }
 
     @PutMapping("/{id}/interview")

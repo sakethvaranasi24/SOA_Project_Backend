@@ -3,7 +3,11 @@ package com.klu.services.model;
 import jakarta.persistence.*;
 
 @Entity
-@Table(name = "applications")
+@Table(
+        name = "applications",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_application_candidate_job",
+                columnNames = {"candidateId", "jobId"}))
 public class Application {
 
     @Id

@@ -16,7 +16,7 @@ public class JobRequestDTO {
 
     private String description;
 
-    @Pattern(regexp = "^(OPEN|CLOSED)?$", message = "Status must be either OPEN or CLOSED")
+    @Pattern(regexp = "(?i)^(OPEN|CLOSED)?$", message = "Status must be either OPEN or CLOSED")
     private String status;
 
     public JobRequestDTO() {

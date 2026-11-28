@@ -70,12 +70,12 @@ class RecruitmentServiceTest {
     @Test
     @DisplayName("createRecruitment should throw ResourceNotFoundException when application does not exist")
     void testCreateRecruitment_ApplicationNotFound() {
-        when(recruitmentRepository.save(any(Recruitment.class))).thenAnswer(i -> i.getArgument(0));
         Request request = Request.create(Request.HttpMethod.PUT, "/applications/10/status", Collections.emptyMap(), null, new RequestTemplate());
         doThrow(new FeignException.NotFound("Not Found", request, null, null))
                 .when(applicationClient).updateApplicationStatus(eq(10L), any());
 
         assertThrows(ResourceNotFoundException.class, () -> recruitmentService.createRecruitment(sampleRecruitment));
+        verify(recruitmentRepository, never()).save(any(Recruitment.class));
     }
 
     @Test

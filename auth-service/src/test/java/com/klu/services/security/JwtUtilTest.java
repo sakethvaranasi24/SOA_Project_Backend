@@ -46,6 +46,15 @@ public class JwtUtilTest {
     }
 
     @Test
+    @DisplayName("Positive: Generated token contains the authenticated user's database ID")
+    public void testGenerateTokenIncludesUserId() {
+        Claims claims = jwtUtil.validateAndExtractClaims(
+                jwtUtil.generateToken("candidateUser", "ROLE_CANDIDATE", 42L));
+
+        assertEquals(42, claims.get("userId", Integer.class));
+    }
+
+    @Test
     @DisplayName("Negative: Tampered token throws signature exception")
     public void testTamperedTokenFails() {
         String token = jwtUtil.generateToken("testUser", "ROLE_CANDIDATE");

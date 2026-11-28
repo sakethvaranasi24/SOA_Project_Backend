@@ -13,6 +13,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.Optional;
@@ -37,6 +38,9 @@ public class AuthControllerTest {
     @MockBean
     private UserRepository userRepository;
 
+    @MockBean
+    private PasswordEncoder passwordEncoder;
+
     @Autowired
     private ObjectMapper objectMapper;
 
@@ -45,19 +49,20 @@ public class AuthControllerTest {
     public void testRegisterCandidateSuccess() throws Exception {
         RegisterRequest req = new RegisterRequest();
         req.setUsername("newCandidate");
-        req.setPassword("pass123");
+        req.setPassword("pass1234");
         req.setEmail("candidate@test.com");
-        req.setRole("CANDIDATE");
+        req.setRole("ADMIN");
 
         User savedUser = User.builder()
                 .id(100L)
                 .username("newCandidate")
-                .password("pass123")
+                .password("encoded-pass")
                 .email("candidate@test.com")
                 .role("ROLE_CANDIDATE")
                 .build();
 
         when(userRepository.existsByUsername("newCandidate")).thenReturn(false);
+        when(passwordEncoder.encode("pass1234")).thenReturn("encoded-pass");
         when(userRepository.save(any(User.class))).thenReturn(savedUser);
 
         mockMvc.perform(post("/auth/register")
@@ -66,6 +71,10 @@ public class AuthControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.message").value("User registered successfully"))
                 .andExpect(jsonPath("$.role").value("ROLE_CANDIDATE"));
+        org.mockito.ArgumentCaptor<User> userCaptor = org.mockito.ArgumentCaptor.forClass(User.class);
+        org.mockito.Mockito.verify(userRepository).save(userCaptor.capture());
+        org.junit.jupiter.api.Assertions.assertEquals("encoded-pass", userCaptor.getValue().getPassword());
+        org.junit.jupiter.api.Assertions.assertEquals("ROLE_CANDIDATE", userCaptor.getValue().getRole());
     }
 
     @Test
@@ -73,7 +82,7 @@ public class AuthControllerTest {
     public void testRegisterDuplicateUsername() throws Exception {
         RegisterRequest req = new RegisterRequest();
         req.setUsername("sai");
-        req.setPassword("pass123");
+        req.setPassword("pass1234");
 
         when(userRepository.existsByUsername("sai")).thenReturn(true);
 
@@ -99,7 +108,9 @@ public class AuthControllerTest {
                 .build();
 
         when(userRepository.findByUsername("sakeeth")).thenReturn(Optional.of(user));
-        when(jwtUtil.generateToken(eq("sakeeth"), eq("ROLE_RECRUITER"))).thenReturn("mocked.jwt.token");
+        when(passwordEncoder.encode("sakeeth123")).thenReturn("encoded-password");
+        when(userRepository.save(any(User.class))).thenReturn(user);
+        when(jwtUtil.generateToken(eq("sakeeth"), eq("ROLE_RECRUITER"), eq(2L))).thenReturn("mocked.jwt.token");
 
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

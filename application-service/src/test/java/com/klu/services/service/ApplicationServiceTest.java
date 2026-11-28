@@ -11,6 +11,7 @@ import com.klu.services.repo.ApplicationRepository;
 import feign.FeignException;
 import feign.Request;
 import feign.RequestTemplate;
+import feign.Response;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,7 +20,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -103,7 +103,15 @@ class ApplicationServiceTest {
     @DisplayName("applyForJob should throw ServiceUnavailableException when Job Service is down")
     void testApplyForJob_ServiceDown_ThrowsServiceUnavailable() {
         when(applicationRepository.existsByCandidateIdAndJobId(100L, 10L)).thenReturn(false);
-        when(jobClient.getJobById(10L)).thenThrow(new RuntimeException("Connection refused"));
+        Request request = Request.create(Request.HttpMethod.GET, "/jobs/10", Collections.emptyMap(), null, new RequestTemplate());
+        FeignException unavailable = FeignException.errorStatus("GET /jobs/10",
+                Response.builder()
+                        .status(503)
+                        .reason("Service Unavailable")
+                        .request(request)
+                        .headers(Collections.emptyMap())
+                        .build());
+        when(jobClient.getJobById(10L)).thenThrow(unavailable);
 
         assertThrows(ServiceUnavailableException.class, () -> applicationService.applyForJob(sampleApp));
         verify(applicationRepository, never()).save(any(Application.class));

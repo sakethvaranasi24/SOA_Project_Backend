@@ -6,11 +6,13 @@ import com.klu.services.model.Job;
 import com.klu.services.repo.JobRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
 
 @Service
+@Transactional
 public class JobService {
 
     @Autowired
@@ -29,14 +31,17 @@ public class JobService {
         return jobRepository.save(job);
     }
 
+    @Transactional(readOnly = true)
     public List<Job> getAllJobs() {
         return jobRepository.findAll();
     }
 
+    @Transactional(readOnly = true)
     public Optional<Job> getJobById(Long id) {
         return jobRepository.findById(id);
     }
 
+    @Transactional(readOnly = true)
     public Job getJobOrThrow(Long id) {
         return jobRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Job not found with ID: " + id));

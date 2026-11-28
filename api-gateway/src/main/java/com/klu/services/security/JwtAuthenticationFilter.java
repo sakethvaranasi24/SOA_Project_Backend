@@ -17,27 +17,23 @@ import reactor.core.publisher.Mono;
 
 import java.nio.charset.StandardCharsets;
 import java.security.Key;
-import java.util.List;
 
 @Component
 public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
 
-    @Value("${jwt.secret:TalentSyncSecretKeyForJWTSecurityAuthenticationSOA20262027VerySecureKey}")
+    @Value("${jwt.secret}")
     private String secret;
-
-    private static final List<String> PUBLIC_ENDPOINTS = List.of(
-            "/auth/login",
-            "/auth/register",
-            "/h2-console"
-    );
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         ServerHttpRequest request = exchange.getRequest();
+        if ("OPTIONS".equalsIgnoreCase(request.getMethod().name())) {
+            return chain.filter(exchange);
+        }
         String path = request.getURI().getPath();
         String method = request.getMethod().name();
 
-        if (PUBLIC_ENDPOINTS.stream().anyMatch(path::startsWith)) {
+        if (isPublicEndpoint(path, method)) {
             return chain.filter(exchange);
         }
 
@@ -59,16 +55,15 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                     .build()
                     .parseClaimsJws(token)
                     .getBody();
-        } catch (io.jsonwebtoken.ExpiredJwtException e) {
-            return onError(exchange, "JWT Token has expired: " + e.getMessage(), HttpStatus.UNAUTHORIZED);
-        } catch (io.jsonwebtoken.security.SecurityException | io.jsonwebtoken.MalformedJwtException e) {
-            return onError(exchange, "Invalid JWT signature or format: " + e.getMessage(), HttpStatus.UNAUTHORIZED);
-        } catch (Exception e) {
-            return onError(exchange, "Invalid or Expired JWT Token: " + e.getMessage(), HttpStatus.UNAUTHORIZED);
+        } catch (io.jsonwebtoken.JwtException | IllegalArgumentException e) {
+            return onError(exchange, "Invalid or expired JWT token", HttpStatus.UNAUTHORIZED);
         }
 
         String role = claims.get("role", String.class);
         String username = claims.getSubject();
+        if (!"ROLE_RECRUITER".equals(role) && !"ROLE_CANDIDATE".equals(role)) {
+            return onError(exchange, "Token does not contain a supported role", HttpStatus.FORBIDDEN);
+        }
 
         if (isRecruiterOnlyEndpoint(path, method) && !"ROLE_RECRUITER".equalsIgnoreCase(role)) {
             return onError(exchange, "Access Denied: ROLE_RECRUITER permission required", HttpStatus.FORBIDDEN);
@@ -91,26 +86,35 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     }
 
     private boolean isRecruiterOnlyEndpoint(String path, String method) {
-        if (path.startsWith("/jobs") && ("POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method) || "DELETE".equalsIgnoreCase(method))) {
+        if (isPath(path, "/jobs") && ("POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method) || "DELETE".equalsIgnoreCase(method))) {
             return true;
         }
-        if (path.startsWith("/applications") && path.endsWith("/status") && "PUT".equalsIgnoreCase(method)) {
+        if (isPath(path, "/applications") && path.endsWith("/status") && "PUT".equalsIgnoreCase(method)) {
             return true;
         }
-        if (path.startsWith("/recruitments")) {
+        if (isPath(path, "/recruitments")) {
             return true;
         }
-        if (path.startsWith("/student")) {
+        if (isPath(path, "/student")) {
             return true;
         }
         return false;
     }
 
     private boolean isCandidateOnlyEndpoint(String path, String method) {
-        if (path.startsWith("/applications") && "POST".equalsIgnoreCase(method)) {
+        if ("/applications".equals(path) && "POST".equalsIgnoreCase(method)) {
             return true;
         }
         return false;
+    }
+
+    private boolean isPublicEndpoint(String path, String method) {
+        return "POST".equalsIgnoreCase(method)
+                && ("/auth/login".equals(path) || "/auth/register".equals(path));
+    }
+
+    private boolean isPath(String path, String basePath) {
+        return path.equals(basePath) || path.startsWith(basePath + "/");
     }
 
     private Mono<Void> onError(ServerWebExchange exchange, String err, HttpStatus httpStatus) {
@@ -122,10 +126,17 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                 java.time.Instant.now().toString(),
                 httpStatus.value(),
                 httpStatus.getReasonPhrase(),
-                err,
-                exchange.getRequest().getURI().getPath()
+                escapeJson(err),
+                escapeJson(exchange.getRequest().getURI().getPath())
         );
         return response.writeWith(Mono.just(response.bufferFactory().wrap(body.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    private String escapeJson(String value) {
+        return value.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\r", "\\r")
+                .replace("\n", "\\n");
     }
 
     @Override

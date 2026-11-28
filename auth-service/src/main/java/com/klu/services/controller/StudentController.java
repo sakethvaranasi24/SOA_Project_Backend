@@ -1,6 +1,6 @@
 package com.klu.services.controller;
 
-import com.klu.services.model.User;
+import com.klu.services.exception.ResourceNotFoundException;
 import com.klu.services.repo.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -45,6 +45,6 @@ public class StudentController {
                     map.put("role", u.getRole());
                     return ResponseEntity.ok(map);
                 })
-                .orElse(ResponseEntity.notFound().build());
+                .orElseThrow(() -> new ResourceNotFoundException("Student not found with ID: " + id));
     }
 }

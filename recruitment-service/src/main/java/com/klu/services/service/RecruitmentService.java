@@ -3,13 +3,16 @@ package com.klu.services.service;
 import com.klu.services.client.ApplicationClient;
 import com.klu.services.exception.BadRequestException;
 import com.klu.services.exception.ResourceNotFoundException;
+import com.klu.services.exception.ServiceUnavailableException;
 import com.klu.services.model.Recruitment;
 import com.klu.services.repo.RecruitmentRepository;
 import feign.FeignException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -18,7 +21,7 @@ public class RecruitmentService {
     @Autowired
     private RecruitmentRepository recruitmentRepository;
 
-    @Autowired(required = false)
+    @Autowired
     private ApplicationClient applicationClient;
 
     public Recruitment createRecruitment(Recruitment recruitment) {
@@ -34,18 +37,19 @@ public class RecruitmentService {
             recruitment.setFinalStatus(recruitment.getFinalStatus().trim().toUpperCase());
         }
 
-        Recruitment saved = recruitmentRepository.save(recruitment);
+        updateApplicationStatus(recruitment.getApplicationId(), "INTERVIEW");
+        return recruitmentRepository.save(recruitment);
+    }
 
-        if (applicationClient != null) {
-            try {
-                applicationClient.updateApplicationStatus(recruitment.getApplicationId(), Collections.singletonMap("status", "INTERVIEW"));
-            } catch (FeignException.NotFound e) {
-                throw new ResourceNotFoundException("Application not found with ID: " + recruitment.getApplicationId());
-            } catch (Exception e) {
-                // Log and continue or handle
-            }
-        }
-        return saved;
+    @Transactional(readOnly = true)
+    public List<Recruitment> getAllRecruitments() {
+        return recruitmentRepository.findAll();
+    }
+
+    public Recruitment getRecruitmentByApplicationIdOrThrow(Long applicationId) {
+        return recruitmentRepository.findByApplicationId(applicationId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Recruitment record not found for application ID: " + applicationId));
     }
 
     public Optional<Recruitment> getRecruitmentById(Long id) {
@@ -57,6 +61,7 @@ public class RecruitmentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Recruitment record not found for ID: " + id));
     }
 
+    @Transactional
     public Recruitment updateInterviewStatus(Long id, String interviewStatus, String notes) {
         if (interviewStatus == null || interviewStatus.trim().isEmpty()) {
             throw new BadRequestException("Interview status is required");
@@ -93,15 +98,22 @@ public class RecruitmentService {
         }
 
         recruitment.setFinalStatus(finalUpper);
-        Recruitment saved = recruitmentRepository.save(recruitment);
+        updateApplicationStatus(recruitment.getApplicationId(), finalUpper);
+        return recruitmentRepository.save(recruitment);
+    }
 
-        if (applicationClient != null) {
-            try {
-                applicationClient.updateApplicationStatus(recruitment.getApplicationId(), Collections.singletonMap("status", finalUpper));
-            } catch (Exception e) {
-                // Log and continue
-            }
+    @Transactional
+    public void deleteRecruitment(Long id) {
+        recruitmentRepository.delete(getRecruitmentOrThrow(id));
+    }
+
+    private void updateApplicationStatus(Long applicationId, String status) {
+        try {
+            applicationClient.updateApplicationStatus(applicationId, Collections.singletonMap("status", status));
+        } catch (FeignException.NotFound e) {
+            throw new ResourceNotFoundException("Application not found with ID: " + applicationId);
+        } catch (FeignException e) {
+            throw new ServiceUnavailableException("Application Service is currently unavailable. Please try again later.", e);
         }
-        return saved;
     }
 }

@@ -2,10 +2,12 @@ package com.klu.services.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 
 public class RecruitmentRequestDTO {
 
     @NotNull(message = "Application ID is required")
+    @Positive(message = "Application ID must be positive")
     private Long applicationId;
 
     @NotBlank(message = "Interview date is required")

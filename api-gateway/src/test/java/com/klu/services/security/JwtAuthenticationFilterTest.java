@@ -65,6 +65,18 @@ public class JwtAuthenticationFilterTest {
     }
 
     @Test
+    @DisplayName("Security: Nested paths under public login endpoint still require authentication")
+    public void testNestedLoginPathRequiresToken() {
+        MockServerHttpRequest request = MockServerHttpRequest.method(HttpMethod.POST, "/auth/login/extra").build();
+        MockServerWebExchange exchange = MockServerWebExchange.from(request);
+
+        filter.filter(exchange, chain).block();
+
+        verify(chain, never()).filter(exchange);
+        assertEquals(HttpStatus.UNAUTHORIZED, exchange.getResponse().getStatusCode());
+    }
+
+    @Test
     @DisplayName("Negative: Missing Authorization header returns 401 Unauthorized")
     public void testMissingAuthorizationHeaderReturns401() {
         MockServerHttpRequest request = MockServerHttpRequest.method(HttpMethod.GET, "/jobs").build();
